@@ -76,7 +76,7 @@ g++ -std=c++23 -O2 -I src -I /path/to/slc/include tests/run_tests.cpp -o run_tes
 In the **level editor**, click **Settings** at the bottom right to open the
 settings popup:
 
-- **Import macro** loads `bot.slc` from the mod save directory.
+- **Import macro** opens a file picker so you can choose any `.slc` file.
 - **TPS** sets the ticks-per-second value.
 - **Duration** shows the macro length in seconds: last input frame / TPS.
 - **Start** and **Stop** set a segment in seconds; **Segment** shows stop − start.

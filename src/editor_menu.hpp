@@ -3,7 +3,9 @@
 #include <Geode/Geode.hpp>
 #include <Geode/ui/Popup.hpp>
 #include <Geode/ui/TextInput.hpp>
-#include <Geode/binding/CCLabelBMFont.hpp>
+#include <Geode/cocos/label_nodes/CCLabelBMFont.h>
+#include <Geode/utils/file.hpp>
+#include <Geode/utils/async.hpp>
 
 #include "slc_loader.hpp"
 
@@ -67,13 +69,12 @@ protected:
         }
     }
 
-    void importMacro() {
-        auto path = Mod::get()->getSaveDir() / "bot.slc";
+    void loadMacro(std::string const& path) {
         micro_nudge::BotReplay rep;
         std::string error;
-        if (!micro_nudge::loadSlc(path.string(), rep, error) || rep.actions.empty()) {
+        if (!micro_nudge::loadSlc(path, rep, error) || rep.actions.empty()) {
             FLAlertLayer::create("micro-nudge",
-                "Could not import bot.slc. Expected at:\n" + path.string(), "OK")
+                "Could not import macro at:\n" + path + "\n(" + error + ")", "OK")
                 ->show();
             return;
         }
@@ -82,6 +83,23 @@ protected:
         m_lastFrame = m_replay.actions.back().frame;
         m_tpsInput->setString(fmt2(m_replay.tps));
         updateLabels();
+    }
+
+    void importMacro() {
+        async::spawn(file::pick(file::PickMode::OpenFile, file::FilePickOptions {
+            .filters = { file::FilePickOptions::Filter {
+                .description = "SLC Replays",
+                .files = { "*.slc" },
+            }}
+        }), [this](Result<std::optional<asp::fs::Path>> result) {
+            if (result.isOk() && result.unwrap().has_value()) {
+                auto path = std::move(result).unwrap().value();
+                loadMacro(path.string());
+            } else if (!result.isOk()) {
+                FLAlertLayer::create("Unable to Select File", result.unwrapErr(), "OK")
+                    ->show();
+            }
+        });
     }
 
     bool init() {

@@ -21,7 +21,6 @@ namespace {
 constexpr float GAME_TICK_RATE = 240.0f;
 constexpr int SPEEDUP = 20;
 constexpr int MAX_ITERATIONS = 20000;
-constexpr int SPIKE_OBJECT_ID = 8; // GD spike object ID
 
 struct Runner {
     bool running = false;
@@ -45,21 +44,19 @@ Runner A;
 
 CCDrawNode* makeSpikeArrowIcon() {
     auto node = CCDrawNode::create();
+    node->setContentSize({32.f, 32.f});
     ccColor4F bg = {0.12f, 0.12f, 0.12f, 1.0f};
     ccColor4F white = {1.0f, 1.0f, 1.0f, 1.0f};
     ccColor4F yellow = {1.0f, 0.85f, 0.1f, 1.0f};
 
-    node->drawCircle({0.f, 0.f}, 16.f, bg, 2.f, white, 32);
+    node->drawCircle({16.f, 16.f}, 14.f, bg, 2.f, white, 32);
 
-    CCPoint spike[3] = { {-7.f, -8.f}, {7.f, -8.f}, {0.f, 7.f} };
+    CCPoint spike[3] = { {9.f, 8.f}, {23.f, 8.f}, {16.f, 23.f} };
     node->drawPolygon(spike, 3, white, 1.f, white);
 
-    node->drawSegment({10.f, -8.f}, {10.f, 6.f}, 1.5f, yellow);
-    CCPoint head[3] = { {6.f, 3.f}, {14.f, 3.f}, {10.f, 11.f} };
+    node->drawSegment({24.f, 8.f}, {24.f, 19.f}, 1.5f, yellow);
+    CCPoint head[3] = { {20.f, 16.f}, {28.f, 16.f}, {24.f, 24.f} };
     node->drawPolygon(head, 3, yellow, 1.f, yellow);
-
-    node->setContentSize({32.f, 32.f});
-    node->setPosition({16.f, 16.f});
     return node;
 }
 
@@ -80,10 +77,15 @@ void syncSpikeNode(int i) {
 void spawnSpike(PlayLayer* pl, int i) {
     if (!A.spikeNodes[i]) {
         A.spikeNodes[i] = GameObject::createWithKey(SPIKE_OBJECT_ID);
-        if (!A.spikeNodes[i]) return;
+        if (!A.spikeNodes[i]) {
+            log::info("micro-nudge: failed to create spike object");
+            return;
+        }
         A.spikeNodes[i]->m_objectID = SPIKE_OBJECT_ID;
         A.spikeNodes[i]->setScale(0.1f);
+        A.spikeNodes[i]->setVisible(true);
         pl->m_objectLayer->addChild(A.spikeNodes[i]);
+        log::info("micro-nudge: spike object {} added to object layer", i);
     }
     if (!A.spikeNodes[i]->getParent()) {
         pl->m_objectLayer->addChild(A.spikeNodes[i]);
@@ -135,6 +137,9 @@ void chooseAnchors() {
         A.spikes[i].offset = 0.0f;
         A.spikes[i].phase = micro_nudge::Spike::Phase::Coarse;
     }
+    micro_nudge::g_placeSpikes[0] = A.spikes[0];
+    micro_nudge::g_placeSpikes[1] = A.spikes[1];
+    micro_nudge::g_placeValid = true;
 }
 
 // Called when an attempt has finished (died or survived) and the level should

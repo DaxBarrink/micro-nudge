@@ -81,6 +81,8 @@ the circular **spike + arrow** button to open the settings popup:
 - **Duration** shows the macro length in seconds: last input frame / TPS.
 - **Start** and **Stop** set a segment in seconds; **Segment** shows stop − start.
 - **Calculate** recomputes the values after editing.
+- **Place** pastes the 2 spikes into the current editor level and shows
+  “X objects pasted” (or an error if the editor/objects can’t be loaded).
 
 ## Usage
 

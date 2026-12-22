@@ -6,8 +6,11 @@
 #include <Geode/cocos/label_nodes/CCLabelBMFont.h>
 #include <Geode/utils/file.hpp>
 #include <Geode/utils/async.hpp>
+#include <Geode/binding/GameObject.hpp>
+#include <Geode/binding/LevelEditorLayer.hpp>
 
 #include "slc_loader.hpp"
+#include "tuner.hpp"
 
 #include <cstdio>
 #include <string>
@@ -15,11 +18,19 @@
 
 using namespace geode::prelude;
 
+constexpr int SPIKE_OBJECT_ID = 8;
+
+namespace micro_nudge {
+    inline Spike g_placeSpikes[2];
+    inline bool g_placeValid = false;
+}
+
 // Editor settings popup:
-//   - import a .slc macro (bot.slc from the mod save dir)
+//   - import a .slc macro through a file picker
 //   - set TPS
 //   - shows macro duration in seconds = last input frame / TPS
 //   - start / stop values in seconds, with the selected segment length
+//   - place the 2 spikes into the current editor level
 class SettingsPopup : public geode::Popup {
 protected:
     geode::TextInput* m_tpsInput = nullptr;
@@ -104,51 +115,97 @@ protected:
         });
     }
 
+    void placeObjects() {
+        auto editor = LevelEditorLayer::get();
+        if (!editor || !editor->m_objectLayer) {
+            FLAlertLayer::create("micro-nudge", "could not load editor", "OK")->show();
+            return;
+        }
+
+        auto director = CCDirector::sharedDirector();
+        auto size = director->getVisibleSize();
+        auto origin = director->getVisibleOrigin();
+
+        int pasted = 0;
+        for (int i = 0; i < 2; i++) {
+            micro_nudge::Vec2 pos;
+            if (micro_nudge::g_placeValid) {
+                pos = micro_nudge::g_placeSpikes[i].pos;
+            } else {
+                pos = {origin.x + size.width / 2.f + (i == 0 ? -30.f : 30.f),
+                       origin.y + size.height / 2.f};
+            }
+            auto obj = GameObject::createWithKey(SPIKE_OBJECT_ID);
+            if (!obj) continue;
+            obj->m_objectID = SPIKE_OBJECT_ID;
+            obj->setScale(0.1f);
+            obj->setPosition({pos.x, pos.y});
+            obj->setVisible(true);
+            editor->m_objectLayer->addChild(obj);
+            pasted++;
+        }
+
+        if (pasted > 0) {
+            FLAlertLayer::create("micro-nudge",
+                std::to_string(pasted) + " objects pasted", "OK")->show();
+        } else {
+            FLAlertLayer::create("micro-nudge", "could not load objects", "OK")->show();
+        }
+    }
+
     bool init() {
-        if (!Popup::init(360.f, 300.f)) return false;
+        if (!Popup::init(400.f, 320.f)) return false;
         setTitle("micro-nudge settings");
 
         auto menu = CCMenu::create();
         menu->setPosition({0.f, 0.f});
         auto importBtn = CCMenuItemExt::createSpriteExtra(
             ButtonSprite::create("Import macro"), [this](auto) { importMacro(); });
-        importBtn->setPosition({180.f, 250.f});
+        importBtn->setPosition({200.f, 268.f});
         menu->addChild(importBtn);
         auto calcBtn = CCMenuItemExt::createSpriteExtra(
             ButtonSprite::create("Calculate"), [this](auto) { updateLabels(); });
-        calcBtn->setPosition({180.f, 40.f});
+        calcBtn->setPosition({200.f, 60.f});
         menu->addChild(calcBtn);
+        auto placeBtn = CCMenuItemExt::createSpriteExtra(
+            ButtonSprite::create("Place"), [this](auto) { placeObjects(); });
+        placeBtn->setPosition({200.f, 30.f});
+        menu->addChild(placeBtn);
         addChild(menu);
 
-        auto tpsLabel = CCLabelBMFont::create("TPS", "bigFont.fnt");
-        tpsLabel->setPosition({60.f, 205.f});
-        addChild(tpsLabel);
+        auto addLabel = [this](const char* text, float x, float y) {
+            auto label = CCLabelBMFont::create(text, "bigFont.fnt");
+            label->setScale(0.6f);
+            label->setPosition({x, y});
+            addChild(label);
+        };
+        addLabel("TPS", 70.f, 225.f);
+        addLabel("Start (s)", 85.f, 185.f);
+        addLabel("Stop (s)", 80.f, 145.f);
+
         m_tpsInput = geode::TextInput::create(110.f, "TPS");
         m_tpsInput->setCommonFilter(geode::CommonFilter::UFloat);
-        m_tpsInput->setPosition({210.f, 205.f});
+        m_tpsInput->setPosition({260.f, 225.f});
         addChild(m_tpsInput);
 
-        auto startLabel = CCLabelBMFont::create("Start (s)", "bigFont.fnt");
-        startLabel->setPosition({70.f, 165.f});
-        addChild(startLabel);
         m_startInput = geode::TextInput::create(110.f, "Start");
         m_startInput->setCommonFilter(geode::CommonFilter::UFloat);
-        m_startInput->setPosition({220.f, 165.f});
+        m_startInput->setPosition({270.f, 185.f});
         addChild(m_startInput);
 
-        auto stopLabel = CCLabelBMFont::create("Stop (s)", "bigFont.fnt");
-        stopLabel->setPosition({65.f, 125.f});
-        addChild(stopLabel);
         m_stopInput = geode::TextInput::create(110.f, "Stop");
         m_stopInput->setCommonFilter(geode::CommonFilter::UFloat);
-        m_stopInput->setPosition({220.f, 125.f});
+        m_stopInput->setPosition({270.f, 145.f});
         addChild(m_stopInput);
 
         m_durationLabel = CCLabelBMFont::create("Duration: import a macro", "bigFont.fnt");
-        m_durationLabel->setPosition({180.f, 85.f});
+        m_durationLabel->setScale(0.6f);
+        m_durationLabel->setPosition({200.f, 110.f});
         addChild(m_durationLabel);
+
         m_segmentLabel = CCLabelBMFont::create("Segment: set start & stop", "bigFont.fnt");
-        m_segmentLabel->setPosition({180.f, 65.f});
+        m_segmentLabel->setScale(0.6f);
+        m_segmentLabel->setPosition({200.f, 90.f});
         addChild(m_segmentLabel);
 
         updateLabels();

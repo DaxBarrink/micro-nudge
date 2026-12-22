@@ -2,8 +2,8 @@
 #include <Geode/modify/PlayLayer.hpp>
 #include <Geode/modify/PauseLayer.hpp>
 #include <Geode/modify/GJBaseGameLayer.hpp>
-#include <Geode/binding/GameObject.hpp>
 #include <Geode/modify/EditorPauseLayer.hpp>
+#include <Geode/binding/GameObject.hpp>
 #include <Geode/cocos/draw_nodes/CCDrawNode.h>
 
 #include "slc_loader.hpp"
@@ -13,6 +13,7 @@
 #include <cmath>
 #include <fstream>
 #include <utility>
+#include <vector>
 
 using namespace geode::prelude;
 
@@ -22,25 +23,38 @@ constexpr float GAME_TICK_RATE = 240.0f;
 constexpr int SPEEDUP = 20;
 constexpr int MAX_ITERATIONS = 20000;
 
+struct TimedPoint {
+    double t = 0.0;
+    float x = 0.0f;
+    float y = 0.0f;
+};
+
 struct Runner {
     bool running = false;
     bool needReset = false;
     bool done = false; // current attempt finished (died or survived)
     bool died = false;
-    int stage = 0; // 0 = record trail, 1 = tune spike A, 2 = tune spike B, 3 = finished
+    int stage = 0; // 0 = record trail, 1 = playtest with spikes
     int iterations = 0;
     double elapsed = 0.0;
     double endTime = 0.0;
     size_t next = 0;
 
     micro_nudge::BotReplay replay;
-    std::vector<micro_nudge::Vec2> trail;
-    micro_nudge::Spike spikes[2];
-    GameObject* spikeNodes[2] = {nullptr, nullptr};
+    std::vector<TimedPoint> trail1;
+    std::vector<TimedPoint> trail2;
+    std::vector<micro_nudge::Spike> spikes;
+    std::vector<GameObject*> spikeNodes;
     CCPoint deathPos{0.0f, 0.0f};
 };
 
 Runner A;
+
+std::string fmt2(double v) {
+    char buf[64];
+    std::snprintf(buf, sizeof(buf), "%.2f", v);
+    return std::string(buf);
+}
 
 CCDrawNode* makeSpikeArrowIcon() {
     auto node = CCDrawNode::create();
@@ -64,38 +78,78 @@ double actionTime(const micro_nudge::BotAction& a) {
     return static_cast<double>(a.frame) / A.replay.tps;
 }
 
-float distToDeath(const micro_nudge::Vec2& p) {
-    return std::hypot(p.x - A.deathPos.x, p.y - A.deathPos.y);
+micro_nudge::Vec2 positionAt(const std::vector<TimedPoint>& trail, double t) {
+    if (trail.empty()) return {0.0f, 0.0f};
+    const TimedPoint* best = &trail.front();
+    for (auto const& p : trail) {
+        if (p.t <= t) {
+            best = &p;
+        } else {
+            break;
+        }
+    }
+    return {best->x, best->y};
 }
 
-void syncSpikeNode(int i) {
-    if (A.spikeNodes[i]) {
+void clearSpikeNodes() {
+    for (auto* node : A.spikeNodes) {
+        if (node) node->removeFromParent();
+    }
+    A.spikeNodes.clear();
+    A.spikes.clear();
+}
+
+GameObject* makeSpikeNode(PlayLayer* pl, micro_nudge::Vec2 pos) {
+    auto obj = GameObject::createWithKey(SPIKE_OBJECT_ID);
+    if (!obj) return nullptr;
+    obj->m_objectID = SPIKE_OBJECT_ID;
+    obj->setScale(0.1f);
+    obj->setPosition({pos.x, pos.y});
+    obj->setVisible(true);
+    pl->m_objectLayer->addChild(obj);
+    return obj;
+}
+
+void syncSpikeNode(size_t i) {
+    if (i < A.spikeNodes.size() && A.spikeNodes[i]) {
         A.spikeNodes[i]->setPosition({A.spikes[i].pos.x, A.spikes[i].pos.y});
     }
 }
 
-void spawnSpike(PlayLayer* pl, int i) {
-    if (!A.spikeNodes[i]) {
-        A.spikeNodes[i] = GameObject::createWithKey(SPIKE_OBJECT_ID);
-        if (!A.spikeNodes[i]) {
-            log::info("micro-nudge: failed to create spike object");
-            return;
+void buildSpikes(PlayLayer* pl) {
+    clearSpikeNodes();
+    for (auto const& action : A.replay.actions) {
+        double t = actionTime(action);
+        auto const& trail = action.player2 ? A.trail2 : A.trail1;
+        auto pos = positionAt(trail, t);
+        for (int k = 0; k < 2; k++) {
+            micro_nudge::Spike s;
+            s.anchor = pos;
+            s.pos = pos;
+            s.dir = (k == 0) ? micro_nudge::SpikeDir::Up : micro_nudge::SpikeDir::Down;
+            A.spikes.push_back(s);
+            A.spikeNodes.push_back(makeSpikeNode(pl, pos));
         }
-        A.spikeNodes[i]->m_objectID = SPIKE_OBJECT_ID;
-        A.spikeNodes[i]->setScale(0.1f);
-        A.spikeNodes[i]->setVisible(true);
-        pl->m_objectLayer->addChild(A.spikeNodes[i]);
-        log::info("micro-nudge: spike object {} added to object layer", i);
     }
-    if (!A.spikeNodes[i]->getParent()) {
-        pl->m_objectLayer->addChild(A.spikeNodes[i]);
-    }
-    syncSpikeNode(i);
+    micro_nudge::g_placeSpikes = A.spikes;
+    micro_nudge::g_placeValid = !A.spikes.empty();
+    log::info("micro-nudge: built {} spikes", A.spikes.size());
 }
 
-void ensureSpikeNodes(PlayLayer* pl) {
-    if (A.stage >= 1) spawnSpike(pl, 0);
-    if (A.stage >= 2) spawnSpike(pl, 1);
+int pickSpike() {
+    int idx = -1;
+    float best = 1e9f;
+    for (size_t i = 0; i < A.spikes.size(); i++) {
+        if (micro_nudge::isDone(A.spikes[i])) continue;
+        float d = std::hypot(A.spikes[i].pos.x - A.deathPos.x,
+                             A.spikes[i].pos.y - A.deathPos.y);
+        if (d < best) {
+            best = d;
+            idx = static_cast<int>(i);
+        }
+    }
+    if (idx == -1 && !A.spikes.empty()) idx = 0;
+    return idx;
 }
 
 void finish(const char* title, const char* msg) {
@@ -103,103 +157,52 @@ void finish(const char* title, const char* msg) {
     FLAlertLayer::create(title, msg, "OK")->show();
 }
 
-int pickSpike() {
-    int idx = -1;
-    float best = 1e9f;
-    for (int i = 0; i < 2; i++) {
-        if (A.stage == 1 && i == 1) continue; // spike B not placed yet
-        if (micro_nudge::isDone(A.spikes[i])) continue;
-        float d = distToDeath(A.spikes[i].pos);
-        if (d < best) {
-            best = d;
-            idx = i;
-        }
-    }
-    if (idx == -1) { // everything is done but the bot still died: nearest spike
-        for (int i = 0; i < 2; i++) {
-            if (A.stage == 1 && i == 1) continue;
-            float d = distToDeath(A.spikes[i].pos);
-            if (d < best) {
-                best = d;
-                idx = i;
-            }
-        }
-    }
-    return idx == -1 ? 0 : idx;
-}
-
-void chooseAnchors() {
-    size_t n = A.trail.size();
-    A.spikes[0].anchor = A.trail[n / 3];
-    A.spikes[1].anchor = A.trail[(2 * n) / 3];
-    for (int i = 0; i < 2; i++) {
-        A.spikes[i].pos = A.spikes[i].anchor;
-        A.spikes[i].offset = 0.0f;
-        A.spikes[i].phase = micro_nudge::Spike::Phase::Coarse;
-    }
-    micro_nudge::g_placeSpikes[0] = A.spikes[0];
-    micro_nudge::g_placeSpikes[1] = A.spikes[1];
-    micro_nudge::g_placeValid = true;
-}
-
-// Called when an attempt has finished (died or survived) and the level should
-// be reset for the next iteration of the tuning loop.
+// Called when an attempt has finished (died or survived).
 void advance(PlayLayer* pl) {
-    if (A.died) {
-        if (A.stage == 0) {
-            finish("micro-nudge", "Bot died while recording the trail. "
-                                  "Use a bot that can beat the original level.");
+    if (A.stage == 0) {
+        if (A.died) {
+            finish("micro-nudge", "Bot died while recording the trail.");
             return;
         }
-        int idx = pickSpike();
-        micro_nudge::onDeath(A.spikes[idx]); // 1 unit / 0.01 away
-        syncSpikeNode(idx);
+        buildSpikes(pl);
+        A.stage = 1;
     } else {
-        if (A.stage == 0) {
-            chooseAnchors(); // trail recorded -> place spike A on it
-            A.stage = 1;
-            spawnSpike(pl, 0);
-        } else {
-            int idx = (A.stage == 1) ? 0 : 1;
-            micro_nudge::onPass(A.spikes[idx]); // 0.1 toward the player
-            syncSpikeNode(idx);
-            if (A.stage == 1 && micro_nudge::isDone(A.spikes[0])) {
-                A.stage = 2;
-                spawnSpike(pl, 1); // spike B joins once A is tuned
-            } else if (A.stage == 2 && micro_nudge::isDone(A.spikes[1])) {
-                A.stage = 3;
-                finish("micro-nudge", "Spikes tuned: both survive at their "
-                                      "closest surviving positions.");
-                return;
+        if (A.died) {
+            int idx = pickSpike();
+            if (idx >= 0) {
+                auto phase = A.spikes[idx].phase;
+                float units =
+                    (phase == micro_nudge::Spike::Phase::Coarse) ? 1.0f : 0.01f;
+                micro_nudge::onDeath(A.spikes[idx]);
+                syncSpikeNode(static_cast<size_t>(idx));
+                std::string unitsText = (units == 1.0f) ? "1" : fmt2(units);
+                FLAlertLayer::create("micro-nudge",
+                    "Moved spike " + unitsText + " units", "OK")->show();
             }
+        } else {
+            finish("micro-nudge", "Level passed");
+            return;
         }
     }
     if (++A.iterations > MAX_ITERATIONS) {
-        finish("micro-nudge", "Stopped: too many iterations without a stable pass.");
+        finish("micro-nudge", "Stopped: too many iterations.");
         return;
     }
 }
 
-void start() {
-    auto path = Mod::get()->getSaveDir() / "bot.slc";
+bool startAutoRun(std::string const& path) {
     micro_nudge::BotReplay rep;
     std::string error;
-    if (!micro_nudge::loadSlc(path.string(), rep, error)) {
+    if (!micro_nudge::loadSlc(path, rep, error) || rep.actions.empty()) {
         FLAlertLayer::create("micro-nudge",
-            "Could not load bot.slc. Expected at:\n" + path.string() + "\n(" + error + ")",
-            "OK")
-            ->show();
-        return;
+            "Could not load macro at:\n" + path + "\n(" + error + ")", "OK")->show();
+        return false;
     }
-    if (rep.actions.empty() || rep.tps <= 0.0) {
-        FLAlertLayer::create("micro-nudge", "bot.slc contains no player actions.", "OK")
-            ->show();
-        return;
-    }
-
     A.replay = std::move(rep);
     A.endTime = actionTime(A.replay.actions.back()) + 1.0;
-    A.trail.clear();
+    A.trail1.clear();
+    A.trail2.clear();
+    clearSpikeNodes();
     A.stage = 0;
     A.iterations = 0;
     A.elapsed = 0.0;
@@ -207,16 +210,8 @@ void start() {
     A.done = false;
     A.died = false;
     A.needReset = true;
-
-    for (int i = 0; i < 2; i++) {
-        A.spikes[i] = micro_nudge::Spike{};
-        A.spikes[i].dir = i == 0 ? micro_nudge::SpikeDir::Up : micro_nudge::SpikeDir::Down;
-        if (A.spikeNodes[i]) {
-            A.spikeNodes[i]->removeFromParent();
-            A.spikeNodes[i] = nullptr;
-        }
-    }
     A.running = true;
+    return true;
 }
 
 } // namespace
@@ -230,9 +225,15 @@ class $modify(GJBaseGameLayer) {
                 auto& a = A.replay.actions[A.next++];
                 this->handleButton(a.holding, static_cast<int>(a.type), !a.player2);
             }
-            if (A.stage == 0 && m_player1) {
-                auto p = m_player1->getPosition();
-                A.trail.push_back({p.x, p.y});
+            if (A.stage == 0) {
+                if (m_player1) {
+                    auto p = m_player1->getPosition();
+                    A.trail1.push_back({A.elapsed, p.x, p.y});
+                }
+                if (m_player2) {
+                    auto p = m_player2->getPosition();
+                    A.trail2.push_back({A.elapsed, p.x, p.y});
+                }
             }
             if (A.elapsed >= A.endTime && !A.done) {
                 A.done = true; // survived to the end of the bot = pass
@@ -276,7 +277,11 @@ class $modify(PlayLayer) {
                 A.done = false;
                 A.died = false;
                 A.elapsed = 0.0;
-                ensureSpikeNodes(this);
+                for (auto* node : A.spikeNodes) {
+                    if (node && !node->getParent()) {
+                        m_objectLayer->addChild(node);
+                    }
+                }
             }
             PlayLayer::update(1.f / GAME_TICK_RATE);
         }
@@ -288,8 +293,10 @@ class $modify(PauseLayer) {
         PauseLayer::customSetup();
         auto btn = CCMenuItemExt::createSpriteExtra(
             ButtonSprite::create("Nudge"), [this](auto) {
-                start();
-                if (A.running) this->onResume(nullptr);
+                auto path = Mod::get()->getSaveDir() / "bot.slc";
+                if (startAutoRun(path.string()) && A.running) {
+                    this->onResume(nullptr);
+                }
             });
         if (auto menu = this->getChildByID("right-button-menu")) {
             menu->addChild(btn);
@@ -302,20 +309,40 @@ class $modify(EditorPauseLayer) {
     void customSetup() {
         EditorPauseLayer::customSetup();
 
-        auto makeButton = []() {
-            auto btn = CCMenuItemExt::createSpriteExtra(makeSpikeArrowIcon(), [](auto) {
-                log::info("micro-nudge: settings button clicked");
-                if (auto popup = SettingsPopup::create()) {
-                    popup->show();
-                }
+        auto settingsBtn = CCMenuItemExt::createSpriteExtra(makeSpikeArrowIcon(), [](auto) {
+            log::info("micro-nudge: settings button clicked");
+            if (auto popup = SettingsPopup::create()) {
+                popup->show();
+            }
+        });
+        settingsBtn->setContentSize({32.f, 32.f});
+
+        auto autoBtn = CCMenuItemExt::createSpriteExtra(
+            ButtonSprite::create("Auto"), [](auto) {
+                log::info("micro-nudge: auto playtest button clicked");
+                async::spawn(file::pick(file::PickMode::OpenFile, file::FilePickOptions {
+                    .filters = { file::FilePickOptions::Filter {
+                        .description = "SLC Replays",
+                        .files = { "*.slc" },
+                    }}
+                }), [](Result<std::optional<asp::fs::Path>> result) {
+                    if (result.isOk() && result.unwrap().has_value()) {
+                        auto path = std::move(result).unwrap().value();
+                        if (startAutoRun(path.string())) {
+                            if (auto editor = LevelEditorLayer::get()) {
+                                editor->onPlaytest();
+                            }
+                        }
+                    } else if (!result.isOk()) {
+                        FLAlertLayer::create("Unable to Select File", result.unwrapErr(), "OK")
+                            ->show();
+                    }
+                });
             });
-            btn->setContentSize({32.f, 32.f});
-            return btn;
-        };
-        log::info("micro-nudge: editor pause button added");
 
         if (auto menu = getChildByID("right-button-menu")) {
-            menu->addChild(makeButton());
+            menu->addChild(settingsBtn);
+            menu->addChild(autoBtn);
             menu->updateLayout();
             return;
         }
@@ -326,9 +353,10 @@ class $modify(EditorPauseLayer) {
 
         auto menu = CCMenu::create();
         menu->setPosition({0.f, 0.f});
-        auto btn = makeButton();
-        btn->setPosition({origin.x + size.width - 40.f, origin.y + 40.f});
-        menu->addChild(btn);
+        settingsBtn->setPosition({origin.x + size.width - 70.f, origin.y + 40.f});
+        autoBtn->setPosition({origin.x + size.width - 30.f, origin.y + 40.f});
+        menu->addChild(settingsBtn);
+        menu->addChild(autoBtn);
         addChild(menu, 1000);
     }
 };

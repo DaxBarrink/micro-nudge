@@ -15,13 +15,14 @@
 #include <cstdio>
 #include <string>
 #include <utility>
+#include <vector>
 
 using namespace geode::prelude;
 
 constexpr int SPIKE_OBJECT_ID = 8;
 
 namespace micro_nudge {
-    inline Spike g_placeSpikes[2];
+    inline std::vector<Spike> g_placeSpikes;
     inline bool g_placeValid = false;
 }
 
@@ -121,25 +122,18 @@ protected:
             FLAlertLayer::create("micro-nudge", "could not load editor", "OK")->show();
             return;
         }
-
-        auto director = CCDirector::sharedDirector();
-        auto size = director->getVisibleSize();
-        auto origin = director->getVisibleOrigin();
+        if (micro_nudge::g_placeSpikes.empty()) {
+            FLAlertLayer::create("micro-nudge", "could not load objects", "OK")->show();
+            return;
+        }
 
         int pasted = 0;
-        for (int i = 0; i < 2; i++) {
-            micro_nudge::Vec2 pos;
-            if (micro_nudge::g_placeValid) {
-                pos = micro_nudge::g_placeSpikes[i].pos;
-            } else {
-                pos = {origin.x + size.width / 2.f + (i == 0 ? -30.f : 30.f),
-                       origin.y + size.height / 2.f};
-            }
+        for (auto const& s : micro_nudge::g_placeSpikes) {
             auto obj = GameObject::createWithKey(SPIKE_OBJECT_ID);
             if (!obj) continue;
             obj->m_objectID = SPIKE_OBJECT_ID;
             obj->setScale(0.1f);
-            obj->setPosition({pos.x, pos.y});
+            obj->setPosition({s.pos.x, s.pos.y});
             obj->setVisible(true);
             editor->m_objectLayer->addChild(obj);
             pasted++;

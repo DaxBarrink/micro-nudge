@@ -18,22 +18,39 @@ to make the level as hard as possible while still beatable:
 - `src/main.cpp` — Geode mod entry point / in-game integration
 - `tests/run_tests.cpp` — standalone tests for the core logic
 
-## Build (Geode SDK)
+## Build on Linux / Xubuntu (recommended: Docker)
+
+Plain CMake on Linux does **not** work for a Windows Geode mod: the SDK asks
+for `GEODE_TARGET_PLATFORM`, and even setting `GEODE_TARGET_PLATFORM=Win64`
+is not enough without the Windows cross toolchain (MSVC-compatible clang +
+Windows libs). Use the official Geode Docker image instead — it contains the
+Geode SDK, the Windows cross toolchain, and a `build` helper:
 
 ```bash
-export GEODE_SDK=/path/to/geode-sdk
-git submodule update --init --recursive # if using the SDK as a submodule
-cmake -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build --config Release
+docker run --rm -it -v "$PWD":/code -w /code ghcr.io/geode-sdk/geode:windows-latest
 ```
 
-Or use the official cross-compilation toolchain on Linux:
+The first run downloads a large image. If the `windows-latest` tag is not
+found, try `ghcr.io/geode-sdk/geode:windows-6.1.0`.
+
+Inside the container, configure and build with:
 
 ```bash
-docker run --rm -v "$PWD":/code -w /code ghcr.io/geode-sdk/geode:windows-latest /bin/bash
-# inside the container:
-export GEODE_SDK=/opt/geode-sdk # see image README
-cmake -B build && cmake --build build --config Release
+build
+```
+
+Or manually with the provided presets:
+
+```bash
+cmake --preset win --presets-file /docker/CMakePresets.json
+cmake --build --preset win --presets-file /docker/CMakePresets.json
+```
+
+## Build on Windows (native)
+
+```bash
+cmake -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release
 ```
 
 ## Tests (no Geode SDK needed)

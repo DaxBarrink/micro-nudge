@@ -160,8 +160,10 @@ public:
         auto p = new SettingsPopup();
         if (p && p->init()) {
             p->autorelease();
+            log::info("micro-nudge: settings popup created");
             return p;
         }
+        log::info("micro-nudge: settings popup init failed");
         delete p;
         return nullptr;
     }

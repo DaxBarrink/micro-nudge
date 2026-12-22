@@ -57,6 +57,9 @@ CCDrawNode* makeSpikeArrowIcon() {
     node->drawSegment({10.f, -8.f}, {10.f, 6.f}, 1.5f, yellow);
     CCPoint head[3] = { {6.f, 3.f}, {14.f, 3.f}, {10.f, 11.f} };
     node->drawPolygon(head, 3, yellow, 1.f, yellow);
+
+    node->setContentSize({32.f, 32.f});
+    node->setPosition({16.f, 16.f});
     return node;
 }
 
@@ -295,12 +298,16 @@ class $modify(EditorPauseLayer) {
         EditorPauseLayer::customSetup();
 
         auto makeButton = []() {
-            return CCMenuItemExt::createSpriteExtra(makeSpikeArrowIcon(), [](auto) {
+            auto btn = CCMenuItemExt::createSpriteExtra(makeSpikeArrowIcon(), [](auto) {
+                log::info("micro-nudge: settings button clicked");
                 if (auto popup = SettingsPopup::create()) {
                     popup->show();
                 }
             });
+            btn->setContentSize({32.f, 32.f});
+            return btn;
         };
+        log::info("micro-nudge: editor pause button added");
 
         if (auto menu = getChildByID("right-button-menu")) {
             menu->addChild(makeButton());

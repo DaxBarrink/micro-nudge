@@ -282,7 +282,7 @@ class $modify(LevelEditorLayer) {
 
         auto menu = CCMenu::create();
         menu->setPosition({0.f, 0.f});
-        auto btn = CCMenuItemSpriteExtra::create(
+        auto btn = CCMenuItemExt::createSpriteExtra(
             ButtonSprite::create("Settings"), [](auto) {
                 if (auto popup = SettingsPopup::create()) {
                     popup->show();

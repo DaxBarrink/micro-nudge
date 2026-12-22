@@ -54,7 +54,8 @@ protected:
         }
         if (m_hasReplay && tps > 0.0) {
             double duration = static_cast<double>(m_lastFrame) / tps;
-            m_durationLabel->setString("Duration: " + fmt2(duration) + " s");
+            std::string text = "Duration: " + fmt2(duration) + " s";
+            m_durationLabel->setString(text.c_str());
         } else {
             m_durationLabel->setString("Duration: import a macro");
         }
@@ -63,7 +64,8 @@ protected:
         bool hasStart = parseDouble(m_startInput->getString(), start);
         bool hasStop = parseDouble(m_stopInput->getString(), stop);
         if (hasStart && hasStop) {
-            m_segmentLabel->setString("Segment: " + fmt2(stop - start) + " s");
+            std::string text = "Segment: " + fmt2(stop - start) + " s";
+            m_segmentLabel->setString(text.c_str());
         } else {
             m_segmentLabel->setString("Segment: set start & stop");
         }
@@ -108,11 +110,11 @@ protected:
 
         auto menu = CCMenu::create();
         menu->setPosition({0.f, 0.f});
-        auto importBtn = CCMenuItemSpriteExtra::create(
+        auto importBtn = CCMenuItemExt::createSpriteExtra(
             ButtonSprite::create("Import macro"), [this](auto) { importMacro(); });
         importBtn->setPosition({180.f, 250.f});
         menu->addChild(importBtn);
-        auto calcBtn = CCMenuItemSpriteExtra::create(
+        auto calcBtn = CCMenuItemExt::createSpriteExtra(
             ButtonSprite::create("Calculate"), [this](auto) { updateLabels(); });
         calcBtn->setPosition({180.f, 40.f});
         menu->addChild(calcBtn);

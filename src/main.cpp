@@ -3,9 +3,11 @@
 #include <Geode/modify/PauseLayer.hpp>
 #include <Geode/modify/GJBaseGameLayer.hpp>
 #include <Geode/binding/GameObject.hpp>
+#include <Geode/modify/LevelEditorLayer.hpp>
 
 #include "slc_loader.hpp"
 #include "tuner.hpp"
+#include "editor_menu.hpp"
 
 #include <cmath>
 #include <fstream>
@@ -267,6 +269,29 @@ class $modify(PauseLayer) {
             menu->addChild(btn);
             menu->updateLayout();
         }
+    }
+};
+
+class $modify(LevelEditorLayer) {
+    bool init(GJGameLevel* level, bool noUI) {
+        if (!LevelEditorLayer::init(level, noUI)) return false;
+
+        auto director = CCDirector::sharedDirector();
+        auto size = director->getVisibleSize();
+        auto origin = director->getVisibleOrigin();
+
+        auto menu = CCMenu::create();
+        menu->setPosition({0.f, 0.f});
+        auto btn = CCMenuItemSpriteExtra::create(
+            ButtonSprite::create("Settings"), [](auto) {
+                if (auto popup = SettingsPopup::create()) {
+                    popup->show();
+                }
+            });
+        btn->setPosition({origin.x + size.width - 45.f, origin.y + 35.f});
+        menu->addChild(btn);
+        addChild(menu);
+        return true;
     }
 };
 

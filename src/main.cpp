@@ -3,7 +3,8 @@
 #include <Geode/modify/PauseLayer.hpp>
 #include <Geode/modify/GJBaseGameLayer.hpp>
 #include <Geode/binding/GameObject.hpp>
-#include <Geode/modify/LevelEditorLayer.hpp>
+#include <Geode/modify/EditorPauseLayer.hpp>
+#include <Geode/cocos/draw_nodes/CCDrawNode.h>
 
 #include "slc_loader.hpp"
 #include "tuner.hpp"
@@ -41,6 +42,23 @@ struct Runner {
 };
 
 Runner A;
+
+CCDrawNode* makeSpikeArrowIcon() {
+    auto node = CCDrawNode::create();
+    ccColor4F bg = {0.12f, 0.12f, 0.12f, 1.0f};
+    ccColor4F white = {1.0f, 1.0f, 1.0f, 1.0f};
+    ccColor4F yellow = {1.0f, 0.85f, 0.1f, 1.0f};
+
+    node->drawCircle({0.f, 0.f}, 16.f, bg, 2.f, white, 32);
+
+    CCPoint spike[3] = { {-7.f, -8.f}, {7.f, -8.f}, {0.f, 7.f} };
+    node->drawPolygon(spike, 3, white, 1.f, white);
+
+    node->drawSegment({10.f, -8.f}, {10.f, 6.f}, 1.5f, yellow);
+    CCPoint head[3] = { {6.f, 3.f}, {14.f, 3.f}, {10.f, 11.f} };
+    node->drawPolygon(head, 3, yellow, 1.f, yellow);
+    return node;
+}
 
 double actionTime(const micro_nudge::BotAction& a) {
     return static_cast<double>(a.frame) / A.replay.tps;
@@ -272,9 +290,23 @@ class $modify(PauseLayer) {
     }
 };
 
-class $modify(LevelEditorLayer) {
-    bool init(GJGameLevel* level, bool noUI) {
-        if (!LevelEditorLayer::init(level, noUI)) return false;
+class $modify(EditorPauseLayer) {
+    void customSetup() {
+        EditorPauseLayer::customSetup();
+
+        auto makeButton = []() {
+            return CCMenuItemExt::createSpriteExtra(makeSpikeArrowIcon(), [](auto) {
+                if (auto popup = SettingsPopup::create()) {
+                    popup->show();
+                }
+            });
+        };
+
+        if (auto menu = getChildByID("right-button-menu")) {
+            menu->addChild(makeButton());
+            menu->updateLayout();
+            return;
+        }
 
         auto director = CCDirector::sharedDirector();
         auto size = director->getVisibleSize();
@@ -282,16 +314,10 @@ class $modify(LevelEditorLayer) {
 
         auto menu = CCMenu::create();
         menu->setPosition({0.f, 0.f});
-        auto btn = CCMenuItemExt::createSpriteExtra(
-            ButtonSprite::create("Settings"), [](auto) {
-                if (auto popup = SettingsPopup::create()) {
-                    popup->show();
-                }
-            });
-        btn->setPosition({origin.x + size.width - 45.f, origin.y + 35.f});
+        auto btn = makeButton();
+        btn->setPosition({origin.x + size.width - 40.f, origin.y + 40.f});
         menu->addChild(btn);
-        addChild(menu);
-        return true;
+        addChild(menu, 1000);
     }
 };
 

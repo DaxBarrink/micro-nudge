@@ -73,8 +73,8 @@ g++ -std=c++23 -O2 -I src -I /path/to/slc/include tests/run_tests.cpp -o run_tes
 
 ## Editor settings menu
 
-In the **level editor**, click **Settings** at the bottom right to open the
-settings popup:
+In the **level editor**, press **Esc** to open the editor pause menu and click
+the circular **spike + arrow** button to open the settings popup:
 
 - **Import macro** opens a file picker so you can choose any `.slc` file.
 - **TPS** sets the ticks-per-second value.

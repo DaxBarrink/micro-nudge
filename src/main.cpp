@@ -2,13 +2,14 @@
 #include <Geode/modify/PlayLayer.hpp>
 #include <Geode/modify/PauseLayer.hpp>
 #include <Geode/modify/GJBaseGameLayer.hpp>
-#include <Geode/binding/SpikeObject.hpp>
+#include <Geode/binding/GameObject.hpp>
 
 #include "slc_loader.hpp"
 #include "tuner.hpp"
 
 #include <cmath>
 #include <fstream>
+#include <utility>
 
 using namespace geode::prelude;
 
@@ -17,6 +18,7 @@ namespace {
 constexpr float GAME_TICK_RATE = 240.0f;
 constexpr int SPEEDUP = 20;
 constexpr int MAX_ITERATIONS = 20000;
+constexpr int SPIKE_OBJECT_ID = 8; // GD spike object ID
 
 struct Runner {
     bool running = false;
@@ -32,7 +34,7 @@ struct Runner {
     micro_nudge::BotReplay replay;
     std::vector<micro_nudge::Vec2> trail;
     micro_nudge::Spike spikes[2];
-    SpikeObject* spikeNodes[2] = {nullptr, nullptr};
+    GameObject* spikeNodes[2] = {nullptr, nullptr};
     CCPoint deathPos{0.0f, 0.0f};
 };
 
@@ -54,7 +56,9 @@ void syncSpikeNode(int i) {
 
 void spawnSpike(PlayLayer* pl, int i) {
     if (!A.spikeNodes[i]) {
-        A.spikeNodes[i] = SpikeObject::create();
+        A.spikeNodes[i] = GameObject::createWithKey(SPIKE_OBJECT_ID);
+        if (!A.spikeNodes[i]) return;
+        A.spikeNodes[i]->m_objectID = SPIKE_OBJECT_ID;
         A.spikeNodes[i]->setScale(0.1f);
         pl->m_objectLayer->addChild(A.spikeNodes[i]);
     }

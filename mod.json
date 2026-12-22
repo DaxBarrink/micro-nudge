@@ -1,0 +1,11 @@
+{
+  "geode": "6.1.0",
+  "gd": {
+    "win": "2.2091"
+  },
+  "version": "v0.1.0",
+  "id": "daxbarrink.micro-nudge",
+  "name": "micro-nudge",
+  "developer": "DaxBarrink",
+  "description": "Loads a .slc bot replay and iteratively tunes 2 spikes around the player trail to make the level as hard as possible while still beatable."
+}

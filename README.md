@@ -43,8 +43,24 @@ g++ -std=c++23 -O2 -I src -I /path/to/slc/include tests/run_tests.cpp -o run_tes
 ./run_tests
 ```
 
+## Usage
+
+1. Build and install the mod.
+2. Put your bot replay at `bot.slc` in the mod's save directory
+   (`daxbarrink.micro-nudge`).
+3. Start a level that the bot can beat, pause the game, and click **Nudge**
+   in the pause menu.
+
+The mod records the player trail while playing the bot, places 2 spikes
+(scale 0.1) on the trail, and iteratively tunes them with fast retries:
+spike A moves up, spike B moves down; on death the killing spike moves
+1 unit away, on survive it moves 0.1 toward the player, and on death again
+it moves 0.01 at a time until the bot passes.
+
 ## Status
 
-The core tuning logic and `.slc` loading are implemented and covered by
-standalone tests. The in-game runner (PlayLayer hooks for bot playback, trail
-recording and spike placement) is still being integrated in `src/main.cpp`.
+The core tuning logic and `.slc` loading are covered by standalone tests.
+The in-game runner in `src/main.cpp` (bot playback, trail recording,
+death/pass detection, iterative spike tuning) is implemented but has **not
+been compile-tested against the Geode SDK** in this environment — build it
+and report any API errors.

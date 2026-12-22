@@ -18,7 +18,18 @@ to make the level as hard as possible while still beatable:
 - `src/main.cpp` — Geode mod entry point / in-game integration
 - `tests/run_tests.cpp` — standalone tests for the core logic
 
-## Build on Linux / Xubuntu (recommended: Docker)
+## Quick build with the Geode CLI (recommended)
+
+If the `geode` CLI is installed, this is the simplest way — it handles the
+SDK and the Windows cross toolchain for you:
+
+```bash
+geode build
+```
+
+If asked for a target platform, choose **Windows (Win64)**.
+
+## Build on Linux / Xubuntu (Docker alternative)
 
 Plain CMake on Linux does **not** work for a Windows Geode mod: the SDK asks
 for `GEODE_TARGET_PLATFORM`, and even setting `GEODE_TARGET_PLATFORM=Win64`

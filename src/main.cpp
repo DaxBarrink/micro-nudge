@@ -158,7 +158,8 @@ void start() {
     std::string error;
     if (!micro_nudge::loadSlc(path.string(), rep, error)) {
         FLAlertLayer::create("micro-nudge",
-            "Could not load bot.slc from the mod save dir (" + error + ").", "OK")
+            "Could not load bot.slc. Expected at:\n" + path.string() + "\n(" + error + ")",
+            "OK")
             ->show();
         return;
     }
@@ -271,4 +272,5 @@ class $modify(PauseLayer) {
 
 $on_mod(Loaded) {
     log::info("micro-nudge loaded");
+    log::info("micro-nudge bot path: {}", (Mod::get()->getSaveDir() / "bot.slc").string());
 }
